@@ -1,0 +1,35 @@
+# Dependencies and build outputs
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Local configuration and secrets; only placeholder files are tracked.
+.env
+.env.*
+!.env.example
+.workbench.json
+*.pem
+*.key
+
+# Local Workbench state, worktrees, logs and databases
+.workbench/
+.worktrees/
+.local/
+data/
+logs/
+*.log
+*.sqlite*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
