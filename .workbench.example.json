@@ -1,0 +1,6 @@
+{
+  "documentationWhitelist": ["docs/architecture/**"],
+  "decisionPrefix": "D-",
+  "defaultVerifyCommands": [{"executable":"pnpm","args":["test"],"timeoutMs":120000}],
+  "commentConvention": {"language":"zh-CN","fileHeader":true,"functionPurpose":true}
+}
