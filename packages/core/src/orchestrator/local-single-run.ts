@@ -17,7 +17,7 @@ const node = process.execPath;
 const fixedEnv = { PATH:'/usr/bin:/bin', LANG:'C.UTF-8', GIT_CONFIG_NOSYSTEM:'1',
   GIT_CONFIG_GLOBAL:'/dev/null', GIT_ALLOW_PROTOCOL:'', GIT_TERMINAL_PROMPT:'0' };
 type Order = { id: string; repo: string; baseline: string; source: string; test: string; goal: string; maxCalls: number; models?: {coding:string; review:string} };
-type Receipt = { status:'started' | 'done'; value?: unknown; failure?: string };
+type Receipt = { status:'started' | 'done'; value?: unknown; failure?: string; completedAt?:number };
 type Journal = { digest:string; id:string; calls:number; receipts:Record<string, Receipt>; result?:unknown };
 type PortableResult = { code:number|null; timedOut:boolean; stdout:string; stderr:Buffer };
 
@@ -160,7 +160,7 @@ async function runApprovedLocked(file:string, stateDir:string, resumeReview: boo
     j.receipts[key]={status:'started'}; checkpoint(stateFile,j);
     try {
       const value=await work();
-      j.receipts[key]={status:'done',value}; checkpoint(stateFile,j);
+      j.receipts[key]={status:'done',value,completedAt:Date.now()}; checkpoint(stateFile,j);
       return value;
     } catch(e) {
       const msg=e instanceof Error?e.message:'';

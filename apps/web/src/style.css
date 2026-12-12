@@ -1,0 +1,32 @@
+/* 职责：深色手机工作台的只读布局，兼顾粗字号、对比度与触控尺寸。 */
+:root{color-scheme:dark;font-family:system-ui,"Noto Sans CJK SC","PingFang SC",sans-serif;background:#0b0d10;color:#f2f5f8;line-height:1.45}
+*{box-sizing:border-box}
+body{margin:0}
+.shell{margin:auto;max-width:54rem;min-height:100dvh;padding:1rem clamp(.75rem,4vw,2rem) calc(6rem + env(safe-area-inset-bottom))}
+header{padding:.35rem 0 1.05rem}
+.brand,.eyebrow{margin:0;font-weight:750;letter-spacing:.055em;color:#d8ff3e;overflow-wrap:anywhere;font-size:.8rem}
+h1{margin:.3rem 0 .7rem;font-size:1.7rem}
+h2{margin:0;font-size:1.3rem;line-height:1.35}
+.meta,.cap{display:flex;gap:.45rem;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.meta span,.need{font-size:.8rem;border:1px solid #303b46;border-radius:.6rem;padding:.28rem .48rem;color:#b0bdc9}
+main,.card,.steps,.versions{min-width:0}
+.card{padding:1rem;border-radius:1rem;border:1px solid #2f3943;background:#14181d;display:grid;gap:.85rem;overflow-wrap:anywhere}
+.login{margin-bottom:.8rem}
+.muted,.current{color:#b0bdc9;margin:0}
+.current strong{color:#f2f5f8}
+.hint{margin:0;background:#20262d;padding:.6rem .7rem;border-radius:.55rem;border-inline-start:3px solid #758396}
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.steps li{min-width:0;display:grid;gap:.35rem;background:#101419;border:1px solid #303b46;border-radius:.6rem;padding:.55rem;font-size:.85rem}
+.steps strong{color:#b0bdc9}
+button,input{font:inherit;min-height:44px;min-width:44px;border-radius:.6rem;border:1px solid #455261;padding:.45rem .75rem;color:inherit;background:#202830}
+button{cursor:pointer;overflow-wrap:anywhere;white-space:normal}
+button:focus-visible,input:focus-visible{outline:3px solid #d8ff3e;outline-offset:2px}
+.login input{width:100%}
+.primary{min-height:48px;color:#111500;background:#d8ff3e;border-color:#d8ff3e;font-weight:800;width:100%}
+.refresh{margin-top:.8rem}
+nav{position:fixed;z-index:1;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,54rem);display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;background:#101419;border-top:1px solid #303b46;padding:.45rem clamp(.75rem,4vw,2rem) calc(.45rem + env(safe-area-inset-bottom))}
+nav [aria-current]{color:#d8ff3e;border-color:#8b9e2e;font-weight:700}
+.versions{display:grid;gap:.25rem;margin:0}
+dt{font-size:.85rem;color:#b0bdc9}
+dd{margin:0 0 .4rem;overflow-wrap:anywhere}

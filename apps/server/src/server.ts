@@ -10,6 +10,7 @@ import { profiles } from './routes/profiles.js';
 import { skills } from './routes/skills.js';
 import { pipelineAction, pipelineEvents, pipelineWritePaths } from './routes/pipeline.js';
 import { tasks } from './routes/tasks.js';
+import { liveSnapshot, pilotReader, type WebSnapshot } from './routes/status-read.js';
 
 const limit = 16 * 1024;
 
@@ -45,7 +46,7 @@ function readJson(request: IncomingMessage): Promise<unknown> {
 }
 
 /** 创建回环 HTTP 请求处理器，写入操作仅转交显式注入的服务。 */
-export function createLocalServer(port: number, token: string, planner?: ArchitectPlanner, injectedRunner?: PipelineRunner) {
+export function createLocalServer(port: number, token: string, planner?: ArchitectPlanner, injectedRunner?: PipelineRunner, readStatus?: () => WebSnapshot) {
   if (!Number.isInteger(port) || port < 0 || port > 65535 || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) {
     throw new Error('端口或本地访问令牌无效');
   }
@@ -66,6 +67,18 @@ export function createLocalServer(port: number, token: string, planner?: Archite
       }
       if (request.method === 'GET') {
         switch (request.url) {
+          case '/workbench/v1/status':
+            try {
+              const view = readStatus ? readStatus() : liveSnapshot(runner.snapshot());
+              if (!view || (view.source !== 'live' && view.source !== 'pilot')) {
+                return json(response, 503, { error: '服务状态来源无效' });
+              }
+              if (view.source === 'live' && (view.evidence.length || view.tasks.some(t => t.binding))) {
+                return json(response, 503, { error: '实时快照没有已绑定证据' });
+              }
+              return json(response, 200, view);
+            }
+            catch { return json(response, 503, { error: '无法读取可信快照' }); }
           case '/profiles': return json(response, 200, profiles());
           case '/skills': return json(response, 200, skills());
           case '/tasks': return json(response, 200, tasks(runner));
@@ -116,5 +129,7 @@ export function createLocalServer(port: number, token: string, planner?: Archite
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.WORKBENCH_PORT ?? 4310);
-  createLocalServer(port, process.env.WORKBENCH_TOKEN ?? '').listen(port, '127.0.0.1');
+  const receipt = process.env.WB_READ_PILOT_RECEIPT, approval = process.env.WB_READ_PILOT_APPROVAL;
+  const read = receipt || approval ? pilotReader(receipt ?? '', approval ?? '') : undefined;
+  createLocalServer(port, process.env.WORKBENCH_TOKEN ?? '', undefined, undefined, read).listen(port, '127.0.0.1');
 }
