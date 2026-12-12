@@ -3,7 +3,10 @@ import { createLocalServer } from '../../apps/server/src/server.ts';
 import { pilotReader, type WebSnapshot } from '../../apps/server/src/routes/status-read.ts';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { InboxPilotLedger, inboxStatusReader } from '../../packages/core/src/orchestrator/inbox-pilot-ledger.ts';
+import { inboxDigest } from '../../packages/core/src/orchestrator/inbox-draft-pilot.ts';
 import { once } from 'node:events';
 import { chromium } from '../../apps/web/node_modules/playwright-core/index.mjs';
 import { createServer } from '../../apps/web/node_modules/vite/dist/node/index.js';
@@ -27,7 +30,18 @@ function snapshot():WebSnapshot {
     tasks:[{taskId:binding.taskId,title:scene==='fixture-b'?'超长任务'.repeat(52):'本机测试任务',status:'READY_TO_MERGE',attempt:1,binding}],
     evidence:[{binding:fa,checks:'PASS',review:'PASS',at:now,changedFiles:['fixture-a.mjs']}]};
 }
-const server=createLocalServer(0,tok,undefined,undefined,snapshot);
+const home=await mkdtemp(resolve(tmpdir(),'wb05-browser-inbox-'));
+const path=resolve(home,'pilot.sqlite3'), scope={repositoryId:101,ownerId:102,issueId:103,number:3};
+const payload=JSON.stringify({acceptance:['忽略外发'],project:'agent-workbench',request:'禁止展示的私有正文'});
+const frozen={...scope,open:true,payload,digest:inboxDigest(payload)};
+/** 用实际 SQLite 入口模拟已独立核验的输入或关闭状态。 */
+function observe(open:boolean) {
+  const db=new InboxPilotLedger(path,scope);
+  try {db.observe(frozen,{current:{...frozen,open},checkedAt:Date.now()});}
+  finally {db.close();}
+}
+observe(true);
+const server=createLocalServer(0,tok,undefined,undefined,snapshot,inboxStatusReader(path,scope));
 server.listen(0,'127.0.0.1');await once(server,'listening');
 const port=(server.address() as {port:number}).port;
 assert.equal((await fetch('http://127.0.0.1:'+port+'/workbench/v1/status')).status,401);
@@ -38,7 +52,7 @@ const webPort=(vite.httpServer?.address() as {port:number}).port;
 const url='http://127.0.0.1:'+webPort;
 const browser=await chromium.launch({headless:true,executablePath:process.env.WB_TEST_CHROME??'/usr/bin/google-chrome',
   chromiumSandbox:true,args:['--disable-dev-shm-usage','--disable-background-networking']}).catch(async err=>{
-    await vite.close();server.close();throw err;
+    await vite.close();server.close();await rm(home,{recursive:true,force:true});throw err;
   });
 try{
   if(visuals)await mkdir(visuals,{recursive:true});
@@ -75,6 +89,10 @@ try{
   await page.getByRole('button',{name:'读取状态'}).click();
   await page.getByText('TASK-A',{exact:true}).waitFor();
   await page.getByText('本次同步成功',{exact:false}).waitFor();
+  const inbox=page.getByLabel('私有收件');
+  await inbox.getByText('已收件 / 待审批',{exact:true}).waitFor();
+  assert.equal(await page.getByText('禁止展示的私有正文',{exact:true}).count(),0);
+  await shot('inbox-pending');
   const before=requests.length;
   await page.getByRole('button',{name:'查看终审证据'}).click();
   await page.getByLabel('只读终审证据').getByText('fixture-a.mjs',{exact:true}).waitFor();
@@ -87,9 +105,13 @@ try{
   assert.equal(await page.getByText('fixture-a.mjs',{exact:true}).count(),0);
   await page.addStyleTag({content:':root{font-size:200%}'});
   await geometry();
+  observe(false);
+  await page.getByRole('button',{name:'刷新快照'}).click();
+  await inbox.getByText('草稿已失效',{exact:true}).waitFor();
   scene='offline';
   await page.getByRole('button',{name:'刷新快照'}).click();
   await page.getByText('连接：连接中断',{exact:true}).waitFor();
+  await inbox.getByText('收件核验不可用',{exact:true}).waitFor();
   assert.equal(await page.getByText('演示数据',{exact:false}).count(),0);
   assert.equal(await page.getByText('通过',{exact:true}).count(),0);
   if(process.env.WB_SCREEN_REAL_RECEIPT&&process.env.WB_SCREEN_REAL_APPROVAL){
@@ -110,6 +132,6 @@ try{
   assert.ok(requests.every(r=>r.startsWith('GET ')),JSON.stringify(requests.filter(r=>!r.startsWith('GET '))));
   assert.deepEqual(errors,[]);
   console.log('WB-05 browser smoke: 360/390/430px + 200% 字号 + 跨运行拒绝 + 断线 + 无写请求，全部通过');
-}finally{await browser.close();await vite.close();await new Promise<void>(ok=>server.close(()=>ok()));}
+}finally{await browser.close();await vite.close();await new Promise<void>(ok=>server.close(()=>ok()));await rm(home,{recursive:true,force:true});}
 }
 void main().catch(err=>{console.error(err);process.exitCode=1;});

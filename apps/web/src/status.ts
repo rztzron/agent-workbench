@@ -4,7 +4,8 @@ export type Stage=typeof statuses[number];
 export type Binding={runId:string;taskId:string;baselineSha:string;candidateSha:string};
 export type Task={taskId:string;title:string;status:Stage;attempt:number;binding?:Binding;reason?:string};
 export type Evidence={binding:Binding;checks:'PASS'|'FAIL';review:'PASS'|'REJECT'|'UNKNOWN';at:number;changedFiles:string[]};
-export type Snapshot={source:'live'|'pilot'|'demo';syncedAt:number;runId:string|null;tasks:Task[];evidence:Evidence[]};
+export type Inbox={state:'pending'|'invalidated'|'offline'|'empty';checkedAt:number|null};
+export type Snapshot={source:'live'|'pilot'|'demo';syncedAt:number;runId:string|null;tasks:Task[];evidence:Evidence[];inbox?:Inbox};
 export type Connection='loading'|'open'|'error'|'locked'|'sample';
 const sha=/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
 const id=/^[A-Za-z0-9_-]{1,64}$/;
@@ -46,6 +47,12 @@ export function parseSnapshot(raw:unknown):Snapshot {
   if(x.evidence.some(e=>!e||!same(e.binding,e.binding)||(e.checks!=='PASS'&&e.checks!=='FAIL')||
     !['PASS','REJECT','UNKNOWN'].includes(e.review)||!Number.isFinite(e.at)||!Array.isArray(e.changedFiles)||
     e.changedFiles.length>20||e.changedFiles.some(p=>typeof p!=='string'||p.length>160))) throw Error('证据格式不完整');
+  const inbox=x.inbox;
+  if(inbox!==undefined&&(!inbox||Object.keys(inbox).sort().join(',')!=='checkedAt,state'||
+    !['pending','invalidated','offline','empty'].includes(inbox.state)||
+    (inbox.checkedAt!==null&&(!Number.isSafeInteger(inbox.checkedAt)||inbox.checkedAt<=0||inbox.checkedAt>8.64e15))||
+    ((inbox.state==='pending'||inbox.state==='invalidated')&&inbox.checkedAt===null)||
+    (inbox.state==='empty'&&inbox.checkedAt!==null))) throw Error('收件状态格式无效');
   return x;
 }
 
@@ -60,4 +67,13 @@ export function makeDemo(scene:string,now:number):Snapshot|undefined {
     tasks:scene==='empty'?[]:[{taskId,title:'演示任务：核对移动工作台的状态与终审证据',status:state[scene]!,attempt:1,
       binding,reason:scene==='blocked'?'自动检查未完成，先查看原因，再到可信工作区处理。':undefined}],
     evidence:scene==='review'?[{binding,checks:'PASS',review:'PASS',at:now,changedFiles:['demo-example.mjs']}]:[]};
+}
+
+/** 连接断开或核验过期时不再展示待审批。 */
+export function inboxLabel(inbox:Inbox,connection:Connection,now:number) {
+  if(connection!=='open'||(inbox.checkedAt!==null&&inbox.checkedAt>now)) return '收件核验不可用';
+  if(inbox.state==='invalidated') return '草稿已失效';
+  if(inbox.state==='empty') return '尚未收件';
+  if(inbox.state==='pending'&&inbox.checkedAt!==null&&now-inbox.checkedAt<=freshness) return '已收件 / 待审批';
+  return '收件核验不可用';
 }

@@ -12,6 +12,8 @@ import { pipelineAction, pipelineEvents, pipelineWritePaths } from './routes/pip
 import { tasks } from './routes/tasks.js';
 import { liveSnapshot, pilotReader, type WebSnapshot } from './routes/status-read.js';
 
+import { inboxStatusReader, type InboxStatus, type InboxScope } from '../../../packages/core/src/orchestrator/inbox-pilot-ledger.js';
+
 const limit = 16 * 1024;
 
 /** 写入固定状态码及 JSON 响应。 */
@@ -46,7 +48,7 @@ function readJson(request: IncomingMessage): Promise<unknown> {
 }
 
 /** 创建回环 HTTP 请求处理器，写入操作仅转交显式注入的服务。 */
-export function createLocalServer(port: number, token: string, planner?: ArchitectPlanner, injectedRunner?: PipelineRunner, readStatus?: () => WebSnapshot) {
+export function createLocalServer(port: number, token: string, planner?: ArchitectPlanner, injectedRunner?: PipelineRunner, readStatus?: () => WebSnapshot, readInbox?: () => InboxStatus) {
   if (!Number.isInteger(port) || port < 0 || port > 65535 || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) {
     throw new Error('端口或本地访问令牌无效');
   }
@@ -76,7 +78,15 @@ export function createLocalServer(port: number, token: string, planner?: Archite
               if (view.source === 'live' && (view.evidence.length || view.tasks.some(t => t.binding))) {
                 return json(response, 503, { error: '实时快照没有已绑定证据' });
               }
-              return json(response, 200, view);
+              if(!readInbox) return json(response, 200, view);
+              let inbox:InboxStatus;
+              try {
+                const state=readInbox();
+                inbox={state:state.state,checkedAt:state.checkedAt};
+              } catch {
+                inbox={state:'offline',checkedAt:null};
+              }
+              return json(response, 200, {...view,inbox});
             }
             catch { return json(response, 503, { error: '无法读取可信快照' }); }
           case '/profiles': return json(response, 200, profiles());
@@ -131,5 +141,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.WORKBENCH_PORT ?? 4310);
   const receipt = process.env.WB_READ_PILOT_RECEIPT, approval = process.env.WB_READ_PILOT_APPROVAL;
   const read = receipt || approval ? pilotReader(receipt ?? '', approval ?? '') : undefined;
-  createLocalServer(port, process.env.WORKBENCH_TOKEN ?? '', undefined, undefined, read).listen(port, '127.0.0.1');
+  const inboxPath=process.env.WB_INBOX_PILOT_DB, rawScope=process.env.WB_INBOX_PILOT_SCOPE;
+  /** 缺项或配置错误时只报告收件不可用，不影响任务快照。 */
+  const inboxRead=inboxPath||rawScope?()=>{
+    return inboxStatusReader(inboxPath??'',JSON.parse(rawScope??'null') as InboxScope)();
+  }:undefined;
+  createLocalServer(port, process.env.WORKBENCH_TOKEN ?? '', undefined, undefined, read, inboxRead).listen(port, '127.0.0.1');
 }

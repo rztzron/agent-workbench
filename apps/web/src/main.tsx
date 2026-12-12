@@ -1,7 +1,7 @@
 // 职责：呈现手机优先的只读工作台，只读取快照或显式演示数据。
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { makeDemo, parseSnapshot, proof, stale, type Connection, type Snapshot, type Stage } from './status';
+import { makeDemo, inboxLabel, parseSnapshot, proof, stale, type Connection, type Snapshot, type Stage } from './status';
 import './style.css';
 
 const phrase:Record<Stage,[string,string,string]>={
@@ -101,6 +101,11 @@ function App(){
       {task&&<><ol className="steps" aria-label="四步进度">{steps.map(([label,value],i)=><li key={label}>
         <span>{i+1}. {label}</span><strong>{value}</strong></li>)}</ol>
       <button className="primary" type="button" onClick={()=>setTab('review')}>查看终审证据</button></>}
+    </section>}
+    {!demo&&conn!=='locked'&&snap?.inbox&&<section className="card" aria-label="私有收件">
+      <p className="eyebrow">私有收件 · 只读</p><h2>{inboxLabel(snap.inbox,conn,now)}</h2>
+      {snap.inbox.checkedAt!==null&&<p className="hint">最近核验：{dateFmt.format(new Date(snap.inbox.checkedAt))}</p>}
+      <p className="muted">此卡片不会启动任务。</p>
     </section>}
     {!demo&&conn!=='locked'&&<button className="refresh" type="button" onClick={()=>void refresh()}>刷新快照</button>}
     </main>
