@@ -1,4 +1,5 @@
 packages:
   - packages/*
+  - apps/server
 onlyBuiltDependencies:
   - better-sqlite3

@@ -137,6 +137,22 @@ export class GitCliWorktreeManager implements IWorktreeManager {
     await this.ownership(path, baselineSha);
   }
 
+  /** 恢复已由宿主登记的工作树；实际 Git 登记、候选与清洁度不匹配时拒绝接管。 */
+  async recover(request: Create, candidateSha: string): Promise<void> {
+    if (this.owned.has(request.path) || !/^wb\/[A-Za-z0-9][A-Za-z0-9_-]*$/u.test(request.branch) ||
+        basename(request.path) !== request.branch.slice(3)) throw new Error('无法恢复任务目录');
+    this.owned.set(request.path, { ...request });
+    try {
+      await this.ownership(request.path, candidateSha);
+      await commit(request.path, request.baselineSha);
+      await git(request.path, ['merge-base', '--is-ancestor', request.baselineSha, candidateSha]);
+      if (!(await this.isClean(request.path))) throw new Error('工作树含有未记录改动');
+    } catch (error) {
+      this.owned.delete(request.path);
+      throw error;
+    }
+  }
+
   /** 检查暂存区和工作目录，包括被忽略的文件。 */
   async isClean(path: string): Promise<boolean> {
     await this.ownership(path);
